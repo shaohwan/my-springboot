@@ -38,9 +38,9 @@ public class PermissionService {
                     .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_EXIST.getCode(), "User Name " + username + " not found"));
 
             allPermissions = user.getSuperAdmin() ? permissionRepository.findAll() : user.getRoles().stream()
-                    .flatMap(role -> role.getPermissions().stream())
-                    .distinct()
-                    .collect(Collectors.toList());
+                                                                                     .flatMap(role -> role.getPermissions().stream())
+                                                                                     .distinct()
+                                                                                     .collect(Collectors.toList());
         }
 
         return buildMenuTree(allPermissions);

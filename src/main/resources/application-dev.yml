@@ -22,11 +22,12 @@ spring:
     properties:
       hibernate:
         format_sql: true
-  redis:
-    host: localhost
-    port: 6379
-    database: 2
-    # password:
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      database: 2
+      # password:
   quartz:
     job-store-type: jdbc
     jdbc:
@@ -61,3 +62,12 @@ minio:
 
 cloud:
   provider: aws
+
+langchain4j:
+  open-ai:
+    streaming-chat-model:
+      api-key: sk-72cda1c650cb43539325965000abda18
+      model-name: qwen-plus
+      base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
+      log-requests: true
+      log-responses: true
