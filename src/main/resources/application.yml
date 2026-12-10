@@ -11,6 +11,8 @@ spring:
       max-file-size: 10MB
       max-request-size: 10MB
 
+# AgentScope 相关配置(API Key / 模型 / 提示词)按环境区分,分别维护在 application-dev.yml 与 application-prod.yml
+
 management:
   endpoint:
     health:

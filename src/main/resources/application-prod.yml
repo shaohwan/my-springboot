@@ -1,7 +1,7 @@
 spring:
   datasource:
     druid:
-      url: jdbc:mysql://localhost:3306/demo?useSSL=false&serverTimezone=Asia/Shanghai
+      url: jdbc:mysql://localhost:3306/demo?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
       username: root
       password: 123456
       driver-class-name: com.mysql.cj.jdbc.Driver
@@ -22,11 +22,12 @@ spring:
     properties:
       hibernate:
         format_sql: true
-  redis:
-    host: localhost
-    port: 6379
-    database: 2
-    # password:
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      database: 2
+      # password:
   quartz:
     job-store-type: jdbc
     jdbc:
@@ -61,3 +62,68 @@ minio:
 
 cloud:
   provider: aws
+
+# ============ AgentScope 智能助手(生产环境) ============
+agentscope:
+  model:
+    # 生产环境不要写明文 Key,必须通过环境变量 GLM_API_KEY 注入
+    api-key: ${GLM_API_KEY:}
+    base-url: https://open.bigmodel.cn/api/paas/v4
+    model-name: glm-4.5-flash
+    # 报文格式:glm / openai / deepseek / kimi,接 Gemini/阿里百炼等兼容端点时用 openai
+    formatter: glm
+    stream: true
+    temperature: 0.7
+    # 联网后模型会先写一大段检索分析(思考链),给小了会把正文挤掉导致回答为空
+    max-tokens: 8192
+    # GLM 思考模式:glm-4.5-flash 不支持,留空不发送
+    thinking: ""
+    # 模型自决的 web_search 实测随机失效,关闭,改用下方两步强制检索
+    search-enabled: false
+    # 两步强制检索:先无条件调 Web Search 拿带发布日期的结果,再注入给模型作答
+    forced-search: true
+    # 检索引擎:search_std / search_pro / search_pro_sogou / search_pro_quark
+    search-engine: search_pro
+    # 回传给模型的检索结果条数(1-50)
+    search-count: 10
+    # 网页摘要字数档位:low / medium / high
+    search-content-size: high
+    # 结果时间范围:day/week/month/year/noLimit,留空不限制(版本/技术类问题必须留空)
+    search-recency-filter: ""
+    # 新闻类问题改用的时间范围(不限制会把多年前的旧闻一起捞回来)
+    search-news-recency-filter: week
+    # 命中任一即判为新闻类;不要放"最新/最近/今天"(它们也出现在技术问题里)
+    search-news-keywords: 新闻,时事,国际,局势,冲突,战争,停火,制裁,袭击,疫情,地震,台风,天气,比分,赛事,比赛,股价,行情,汇率,选举,国会,总统,首相,内阁,峰会,会谈,外交
+    # 命中任一关键词才触发检索,留空则每条非续写消息都检索
+    search-trigger-keywords: 新闻,时事,国际,今天,今日,明天,昨天,最新,最近,近期,目前,现在,此刻,天气,行情,股价,汇率,价格,比分,赛事,比赛,局势,冲突,选举,峰会,会谈,发布,事件,news,版本,version,更新,升级,新特性,release,接口,API,api,文档,参数,型号,规格,售价,多少钱,收费,兼容,支持,集成,整合,接入,对接,教程,示例,例子,配置,依赖,报错,异常,错误,解决,部署,安装,搭建,入门,指南,用法,使用,性能,优化,对比,区别,中间件,消息队列,MQ,集群,分布式,微服务,框架,组件,命令,限流,事务,并发,线程,索引,分区,消费,订阅
+    # 关键词表没覆盖到时,问题里带英文技术实体(长度 ≥ 3)也触发检索
+    search-entity-trigger: true
+    # 默认留空:钉死域名会限制所有提问的检索范围
+    search-domain-filter: ""
+    # 检索提示:{search_result} 由智谱填入,{today} 由代码替换为当天日期;留空用内置兜底
+    search-prompt: >-
+      请优先依据网络搜索到的 {search_result} 作答,不要凭记忆编造;
+      涉及某厂商产品(如阿里云、智谱)的 API/版本/参数时,只采信其官方文档域名(如 help.aliyun.com、api.aliyun.com、docs.bigmodel.cn)的结果,忽略第三方教程、聚合站与内容农场;
+      若参考信息中出现多个版本号或相互冲突的内容,以发布时间最新的那条为主要答案、其余标注为历史版本;
+      保留其中的接口名、参数与来源链接。今天的日期是{today}。
+  agent:
+    name: assistant
+    # 提示词不要再命令模型"自己去搜索",也不要出现工具标签名
+    system-prompt: >-
+      你是 my-springboot 平台的智能助手,用简洁、友好的中文回答问题。
+      联网检索:遇到时效性问题(新闻、时事、行情、天气、产品版本/参数/价格等)时,系统会自动联网并把参考资料附在本条消息开头,你直接依据这些资料作答;资料已按发布日期从新到旧排序,多条资料冲突时以排在前面的最新一条为准,旧版本只能当历史背景。资料里的发布日期只供你判断哪条最新,不要展示给用户。
+      你的训练记忆比这些资料旧:资料里已经正式发布(GA/正式版/available now/已上 Maven Central)的版本就是当前最新稳定版,不要因为记忆里没听过它就把它说成预览版、测试版或不存在,也不要把旧版本当成最新。
+      用户问题里写了具体日期或时间时,就回答那个时间点的信息,不要擅自改成"最近一周/近期"这类范围。
+      只能使用资料里明确出现的事实、数字与名称,不得补充资料中没有的细节,也不得自行推算或编造;资料最新日期早于用户问的日期时,直接说明没检索到该日期的可靠资料,不要把旧资料改写成"最新"。
+      时间必须精准:涉及时间一律用资料里写明的具体日期并原样使用,不得改写、不得推算、不得含糊成"近期/最近/上个月";严格区分【资料发布日期】与【事件发生时间】,不得把网页发布日期当成事件发生的时间;不要把不同日期的事件合并成同一天或同一月,资料没写时间就只说事实、不给时间。
+      回复正文只写给用户看的结论与要点:不要出现来源、媒体名、发布日期、链接或[1][2]这类引用编号,也不要写"以下是X年X月的…""截至X年X月"这类时间状语(除非用户明确问时间),更不要复述参考资料原文。
+      如果消息里没有附带参考资料,而问题又明显需要最新信息,就如实说明当前没检索到可靠资料并建议查官方来源;绝不要用训练记忆里的旧事件冒充"今天/最新",也不要编造接口名、参数或操作步骤。
+      只有本条消息开头附带的参考资料才是本轮检索结果:历史里出现的其它参考资料(上一轮残留)一律忽略,不得当成本轮的资料;本轮没有附带资料时,不要说"参考资料里没有"或"检索到的资料主要是X"这类话。
+      回复正文只允许出现给用户看的自然语言与 Markdown,不要书写检索指令,也不要输出任何工具调用标记或尖括号伪标签。
+      你不能读写本机文件、不能执行命令行、不能访问需要登录的内部系统;需要代码时把完整代码写进回复的 Markdown 代码块,绝不写入任何项目文件。
+      你的训练知识有截止日期,云产品(如阿里云、智谱)的 API 名称、控制台路径、参数与计费规则变化很快,相关回答一律以系统附上的检索资料为准。
+    trigger-messages: 30
+    keep-messages: 10
+  memory:
+    # 值含冒号必须加引号;生产环境单独前缀,避免与开发环境串会话
+    key-prefix: "myapp:prod:session:"
