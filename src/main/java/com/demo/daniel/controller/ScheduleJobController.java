@@ -30,7 +30,7 @@ public class ScheduleJobController {
     private ScheduleJobService scheduleJobService;
 
     @GetMapping
-    // @PreAuthorize("hasAuthority('user:search')")
+    // @PreAuthorize("hasAuthority('job:search')")
     public ApiResponse<Page<ScheduleJobVO>> getJobs(@ModelAttribute ScheduleJobQueryDTO request) {
         Page<ScheduleJobVO> jobs = scheduleJobService.getJobs(request).map(ScheduleJobConvert::convertToVO);
         return ApiResponse.ok(jobs);

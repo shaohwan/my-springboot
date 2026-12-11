@@ -29,21 +29,47 @@ public class PermissionService {
     private RoleRepository roleRepository;
 
     public List<Permission> getMenuTree(String username) {
-        List<Permission> allPermissions;
-
+        List<Permission> allPermissions = permissionRepository.findAll();
         if (StringUtils.isEmpty(username)) {
-            allPermissions = permissionRepository.findAll();
-        } else {
-            User user = userRepository.findByUsername(username)
-                    .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_EXIST.getCode(), "User Name " + username + " not found"));
-
-            allPermissions = user.getSuperAdmin() ? permissionRepository.findAll() : user.getRoles().stream()
-                                                                                     .flatMap(role -> role.getPermissions().stream())
-                                                                                     .distinct()
-                                                                                     .collect(Collectors.toList());
+            return buildMenuTree(allPermissions);
         }
 
-        return buildMenuTree(allPermissions);
+        User user = userRepository.findByUsername(username)
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_EXIST.getCode(), "User Name " + username + " not found"));
+        if (user.getSuperAdmin()) {
+            return buildMenuTree(allPermissions);
+        }
+
+        // 按 id 去重,多个角色授予同一权限时不会重复
+        Set<Long> grantedIds = user.getRoles().stream()
+                .flatMap(role -> role.getPermissions().stream())
+                .map(Permission::getId)
+                .collect(Collectors.toSet());
+
+        return buildMenuTree(withGroupAncestors(allPermissions, grantedIds));
+    }
+
+    // 补上缺失的纯分组父节点,否则子菜单会因父节点未授权被提升到根级,层级混乱
+    private List<Permission> withGroupAncestors(List<Permission> allPermissions, Set<Long> grantedIds) {
+        Map<Long, Permission> permissionMap = allPermissions.stream()
+                .collect(Collectors.toMap(Permission::getId, p -> p));
+        Set<Long> keepIds = new HashSet<>(grantedIds);
+
+        for (Long id : grantedIds) {
+            Permission node = permissionMap.get(id);
+            Permission parent = node == null ? null : node.getParent();
+            while (parent != null && !keepIds.contains(parent.getId())) {
+                // 有路径的父节点未授权时不能补,否则前端会生成越权路由
+                if (StringUtils.isNotBlank(parent.getUrl())) {
+                    break;
+                }
+                keepIds.add(parent.getId());
+                Permission parentNode = permissionMap.get(parent.getId());
+                parent = parentNode == null ? null : parentNode.getParent();
+            }
+        }
+
+        return allPermissions.stream().filter(p -> keepIds.contains(p.getId())).collect(Collectors.toList());
     }
 
     private List<Permission> buildMenuTree(List<Permission> permissions) {
@@ -79,6 +105,12 @@ public class PermissionService {
 
     @Transactional
     public void upsertPermission(PermissionUpsertDTO request) {
+        // 图标名对应前端 @element-plus/icons-vue 的组件名,只做格式校验,具体可选值由前端图标库决定
+        String icon = request.getIcon();
+        if (StringUtils.isNotBlank(icon) && !icon.matches("^[A-Za-z][A-Za-z0-9]{0,63}$")) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "Invalid icon name: " + icon);
+        }
+
         Permission permission = Optional.ofNullable(request.getId())
                 .flatMap(id -> permissionRepository.findById(id))
                 .map(r -> PermissionConvert.convertToEntity(request, r))
