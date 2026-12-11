@@ -141,6 +141,21 @@ public class UserService {
         });
     }
 
+    public String getSettings() {
+        return getProfile(currentUsername()).getSettings();
+    }
+
+    @Transactional
+    public void updateSettings(String settings) {
+        User user = getProfile(currentUsername());
+        user.setSettings(settings);
+        userRepository.save(user);
+    }
+
+    private String currentUsername() {
+        return SecurityContextHolder.getContext().getAuthentication().getName();
+    }
+
     public void exportUsers() {
         List<UserVO> users = userRepository.findAll().stream().map(UserConvert::convertToVO).collect(Collectors.toList());
         ExcelUtils.exportExcel(users, AppConstants.USER_EXCEL, null, UserVO.class);

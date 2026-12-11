@@ -43,6 +43,10 @@ public class User {
     @Column(name = "avatar")
     private String avatar;
 
+    // 前端偏好设置(主题/布局),存 JSON 字符串
+    @Column(name = "settings", columnDefinition = "TEXT")
+    private String settings;
+
     @Column(name = "is_enabled")
     private Boolean enabled = Boolean.TRUE;
 

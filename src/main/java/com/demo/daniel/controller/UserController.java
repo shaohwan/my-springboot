@@ -3,10 +3,7 @@ package com.demo.daniel.controller;
 import com.demo.daniel.annotation.OperateLog;
 import com.demo.daniel.convert.UserConvert;
 import com.demo.daniel.model.ApiResponse;
-import com.demo.daniel.model.dto.UpdatePasswordDTO;
-import com.demo.daniel.model.dto.UserProfileDTO;
-import com.demo.daniel.model.dto.UserQueryDTO;
-import com.demo.daniel.model.dto.UserUpsertDTO;
+import com.demo.daniel.model.dto.*;
 import com.demo.daniel.model.entity.LogOperateType;
 import com.demo.daniel.model.entity.User;
 import com.demo.daniel.model.vo.UserVO;
@@ -79,6 +76,17 @@ public class UserController {
     @OperateLog(module = "用户管理", name = "修改个人信息", type = LogOperateType.EDIT)
     public ApiResponse<Void> updateProfile(@RequestBody UserProfileDTO request) {
         userService.updateProfile(request);
+        return ApiResponse.ok();
+    }
+
+    @GetMapping("/settings")
+    public ApiResponse<String> getSettings() {
+        return ApiResponse.ok(userService.getSettings());
+    }
+
+    @PutMapping("/settings")
+    public ApiResponse<Void> updateSettings(@RequestBody UserSettingsDTO request) {
+        userService.updateSettings(request.getSettings());
         return ApiResponse.ok();
     }
 
