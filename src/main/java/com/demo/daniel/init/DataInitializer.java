@@ -38,10 +38,16 @@ public class DataInitializer implements CommandLineRunner {
     );
 
     /**
+     * 内置首页菜单路径:前端静态路由,菜单固定最前且不可改动
+     */
+    private static final String HOME_MENU_URL = "overview/index";
+
+    /**
      * 菜单树声明:加菜单只改这里。启动时按 url / 权限码判重后补全,
      * 已存在的不会重复创建,也不会覆盖手工改过的名称、图标和排序
      */
     private static final List<MenuDef> MENU_TREE = List.of(
+            menu("首页", HOME_MENU_URL, "HomeFilled"),
             group("权限管理", "BrushFilled",
                     menu("用户管理", "auth/user/index", "ChatRound", "user", "add", "edit", "delete", "search", "reset", "export"),
                     menu("角色管理", "auth/role/index", "Baseball", "role", "add", "edit", "delete", "search", "reset"),
@@ -125,7 +131,8 @@ public class DataInitializer implements CommandLineRunner {
     private void syncMenus(List<MenuDef> defs, Permission parent) {
         for (int i = 0; i < defs.size(); i++) {
             MenuDef def = defs.get(i);
-            Permission node = ensureMenu(def, parent, i);
+            // 首页用负序固定排在最前,避免与存量菜单的 orderNum 并列
+            Permission node = ensureMenu(def, parent, HOME_MENU_URL.equals(def.url()) ? -1 : i);
             syncButtons(node, def.buttons());
             if (!def.children().isEmpty()) {
                 syncMenus(def.children(), node);

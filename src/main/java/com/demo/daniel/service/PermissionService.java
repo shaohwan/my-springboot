@@ -21,6 +21,11 @@ import java.util.stream.Collectors;
 @Service
 public class PermissionService {
 
+    /**
+     * 内置首页菜单路径,菜单管理里不允许增改删
+     */
+    private static final String HOME_MENU_URL = "overview/index";
+
     @Autowired
     private UserRepository userRepository;
     @Autowired
@@ -46,7 +51,20 @@ public class PermissionService {
                 .map(Permission::getId)
                 .collect(Collectors.toSet());
 
-        return buildMenuTree(withGroupAncestors(allPermissions, grantedIds));
+        // 首页对所有用户可见,与角色授权无关
+        return withHomeMenu(buildMenuTree(withGroupAncestors(allPermissions, grantedIds)), allPermissions);
+    }
+
+    // 未授权首页时补回根首位,保证菜单树里首页始终存在
+    private List<Permission> withHomeMenu(List<Permission> tree, List<Permission> allPermissions) {
+        boolean present = tree.stream().anyMatch(p -> HOME_MENU_URL.equals(p.getUrl()));
+        if (!present) {
+            allPermissions.stream()
+                    .filter(p -> HOME_MENU_URL.equals(p.getUrl()))
+                    .findFirst()
+                    .ifPresent(home -> tree.add(0, home));
+        }
+        return tree;
     }
 
     // 补上缺失的纯分组父节点,否则子菜单会因父节点未授权被提升到根级,层级混乱
@@ -105,6 +123,18 @@ public class PermissionService {
 
     @Transactional
     public void upsertPermission(PermissionUpsertDTO request) {
+        // 内置首页不可改动:前端已禁用按钮,这里兜底拦截直接调接口的场景
+        if (HOME_MENU_URL.equals(request.getUrl())) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "首页为系统内置菜单，不允许修改");
+        }
+        if (request.getId() != null) {
+            permissionRepository.findById(request.getId())
+                    .filter(p -> HOME_MENU_URL.equals(p.getUrl()))
+                    .ifPresent(p -> {
+                        throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "首页为系统内置菜单，不允许修改");
+                    });
+        }
+
         // 图标名对应前端 @element-plus/icons-vue 的组件名,只做格式校验,具体可选值由前端图标库决定
         String icon = request.getIcon();
         if (StringUtils.isNotBlank(icon) && !icon.matches("^[A-Za-z][A-Za-z0-9]{0,63}$")) {
@@ -127,6 +157,10 @@ public class PermissionService {
     @Transactional
     public void deletePermission(Long id) {
         permissionRepository.findById(id).ifPresentOrElse(permission -> {
+            // 内置首页不可删除
+            if (HOME_MENU_URL.equals(permission.getUrl())) {
+                throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "首页为系统内置菜单，不允许删除");
+            }
             List<Permission> allPermissions = new ArrayList<>();
             getPermissions(permission, allPermissions);
 
