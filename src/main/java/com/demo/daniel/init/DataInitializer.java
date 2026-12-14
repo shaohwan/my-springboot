@@ -63,6 +63,7 @@ public class DataInitializer implements CommandLineRunner {
                     menu("操作日志", "log/operate/index", "ChatSquare", "log:operate", "search", "reset", "view")),
             group("应用管理", "GoodsFilled",
                     menu("SQL监控", "monitor/sql/index", "Chicken"),
+                    menu("API文档", "tool/swagger/index", "Document"),
                     group("系统监控", "Headset",
                             menu("服务监控", "monitor/server/index", "BellFilled", "monitor:server", "all"),
                             menu("缓存监控", "monitor/cache/index", "Bicycle", "monitor:cache", "all"))),

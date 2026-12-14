@@ -5,6 +5,8 @@ import com.demo.daniel.model.dto.ChatAppendRequest;
 import com.demo.daniel.model.dto.ChatRequest;
 import com.demo.daniel.model.vo.ChatMessageVO;
 import com.demo.daniel.service.AssistantService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -13,6 +15,7 @@ import reactor.core.publisher.Flux;
 
 import java.util.List;
 
+@Tag(name = "AI 助手", description = "大模型流式对话与会话记录")
 @RestController
 @RequestMapping("/api/ai")
 public class AssistantController {
@@ -22,6 +25,7 @@ public class AssistantController {
     @Autowired
     private AssistantService assistantService;
 
+    @Operation(summary = "流式对话(SSE)")
     @PostMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public Flux<String> stream(@RequestBody ChatRequest request) {
         if (request == null || StringUtils.isBlank(request.getUsername())) {
@@ -37,6 +41,7 @@ public class AssistantController {
                 .concatWith(Flux.just(DONE));
     }
 
+    @Operation(summary = "查询会话历史消息")
     @GetMapping("/history")
     public ApiResponse<List<ChatMessageVO>> history(@RequestParam String username,
                                                     @RequestParam String sessionId) {
@@ -46,6 +51,7 @@ public class AssistantController {
         return ApiResponse.ok(assistantService.history(username, sessionId));
     }
 
+    @Operation(summary = "补写被中断的一轮对话")
     @PostMapping("/append")
     public ApiResponse<Void> append(@RequestBody ChatAppendRequest request) {
         if (request == null || StringUtils.isBlank(request.getUsername())
@@ -57,6 +63,7 @@ public class AssistantController {
         return ApiResponse.ok();
     }
 
+    @Operation(summary = "删除会话")
     @DeleteMapping("/session")
     public ApiResponse<Void> deleteSession(@RequestParam String username,
                                            @RequestParam List<String> sessionId) {

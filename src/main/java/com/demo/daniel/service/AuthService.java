@@ -59,7 +59,8 @@ public class AuthService {
         loginVO.setAccessToken(accessToken);
         loginVO.setRefreshToken(refreshToken);
 
-        LocalDateTime refreshTokenExpiry = LocalDateTime.now().plusDays(request.getRememberMe()
+        // rememberMe 是可空包装类型,不传时拆箱会 NPE,这里按不记住处理
+        LocalDateTime refreshTokenExpiry = LocalDateTime.now().plusDays(Boolean.TRUE.equals(request.getRememberMe())
                 ? AppConstants.REFRESH_EXPIRY_REMEMBER : AppConstants.REFRESH_EXPIRY_NOT_REMEMBER);
 
         upsertToken(username, refreshToken, refreshTokenExpiry);

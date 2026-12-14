@@ -1,6 +1,8 @@
 package com.demo.daniel.controller;
 
 import com.demo.daniel.model.ApiResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.connection.RedisServerCommands;
@@ -13,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.*;
 
+@Tag(name = "缓存监控", description = "Redis 运行状态与命令统计")
 @RestController
 @RequestMapping("/api/monitor/cache")
 public class CacheController {
@@ -20,6 +23,7 @@ public class CacheController {
     @Autowired
     private RedisTemplate<String, Object> redisTemplate;
 
+    @Operation(summary = "获取 Redis 信息与命令统计")
     @GetMapping("/info")
     @PreAuthorize("hasAuthority('monitor:cache:all')")
     public ApiResponse<Map<String, Object>> getInfo() {

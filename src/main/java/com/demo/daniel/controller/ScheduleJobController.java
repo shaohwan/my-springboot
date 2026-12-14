@@ -13,6 +13,8 @@ import com.demo.daniel.model.entity.LogOperateType;
 import com.demo.daniel.model.vo.ScheduleJobVO;
 import com.demo.daniel.service.ScheduleJobService;
 import com.demo.daniel.util.CronUtils;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -22,6 +24,7 @@ import org.springframework.web.bind.annotation.*;
 import java.lang.reflect.Method;
 import java.util.List;
 
+@Tag(name = "定时任务", description = "Quartz 任务的增删改查、立即执行与启停")
 @RestController
 @RequestMapping("/api/schedule")
 public class ScheduleJobController {
@@ -29,6 +32,7 @@ public class ScheduleJobController {
     @Autowired
     private ScheduleJobService scheduleJobService;
 
+    @Operation(summary = "分页查询定时任务")
     @GetMapping
     // @PreAuthorize("hasAuthority('job:search')")
     public ApiResponse<Page<ScheduleJobVO>> getJobs(@ModelAttribute ScheduleJobQueryDTO request) {
@@ -36,6 +40,7 @@ public class ScheduleJobController {
         return ApiResponse.ok(jobs);
     }
 
+    @Operation(summary = "新增定时任务")
     @PostMapping
     @PreAuthorize("hasAuthority('job:add')")
     @OperateLog(module = "定时任务", name = "新增任务", type = LogOperateType.ADD)
@@ -48,6 +53,7 @@ public class ScheduleJobController {
         return ApiResponse.ok();
     }
 
+    @Operation(summary = "编辑定时任务")
     @PutMapping
     @PreAuthorize("hasAuthority('job:edit')")
     @OperateLog(module = "定时任务", name = "修改任务", type = LogOperateType.EDIT)
@@ -60,6 +66,7 @@ public class ScheduleJobController {
         return ApiResponse.ok();
     }
 
+    @Operation(summary = "批量删除定时任务")
     @DeleteMapping
     @PreAuthorize("hasAuthority('job:delete')")
     @OperateLog(module = "定时任务", name = "删除任务", type = LogOperateType.DELETE)
@@ -68,6 +75,7 @@ public class ScheduleJobController {
         return ApiResponse.ok();
     }
 
+    @Operation(summary = "立即执行一次任务")
     @PutMapping("/run")
     @PreAuthorize("hasAuthority('job:run')")
     @OperateLog(module = "定时任务", name = "执行任务", type = LogOperateType.OTHER)
@@ -76,6 +84,7 @@ public class ScheduleJobController {
         return ApiResponse.ok();
     }
 
+    @Operation(summary = "启用或暂停任务")
     @PutMapping("/change-status")
     @PreAuthorize("hasAuthority('job:change-status')")
     @OperateLog(module = "定时任务", name = "更改任务状态", type = LogOperateType.OTHER)

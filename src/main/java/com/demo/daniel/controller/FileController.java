@@ -8,6 +8,8 @@ import com.demo.daniel.model.entity.Attachment;
 import com.demo.daniel.model.entity.LogOperateType;
 import com.demo.daniel.model.vo.AttachmentVO;
 import com.demo.daniel.service.FileService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.data.domain.Page;
@@ -19,6 +21,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
+@Tag(name = "文件管理", description = "附件上传、下载与列表")
 @RestController
 @RequestMapping("/api/file")
 public class FileController {
@@ -26,6 +29,7 @@ public class FileController {
     @Autowired
     private FileService fileService;
 
+    @Operation(summary = "上传文件")
     @PostMapping("/upload")
     @PreAuthorize("hasAuthority('file:upload')")
     @OperateLog(module = "文件管理", name = "上传文件", type = LogOperateType.ADD)
@@ -34,6 +38,7 @@ public class FileController {
         return ApiResponse.ok();
     }
 
+    @Operation(summary = "分页查询附件列表")
     @GetMapping
     // @PreAuthorize("hasAuthority('file:search')")
     public ApiResponse<Page<AttachmentVO>> getFiles(@ModelAttribute AttachmentQueryDTO request) {
@@ -41,6 +46,7 @@ public class FileController {
         return ApiResponse.ok(attachments);
     }
 
+    @Operation(summary = "下载文件")
     @GetMapping("/download/{id}")
     @PreAuthorize("hasAuthority('file:download')")
     @OperateLog(module = "文件管理", name = "下载文件", type = LogOperateType.OTHER)
@@ -54,6 +60,7 @@ public class FileController {
                 .body(resource);
     }
 
+    @Operation(summary = "批量删除文件")
     @DeleteMapping
     @PreAuthorize("hasAuthority('file:delete')")
     @OperateLog(module = "文件管理", name = "删除文件(们)", type = LogOperateType.DELETE)
