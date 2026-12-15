@@ -12,4 +12,6 @@ public class UserProfileDTO {
     private String phone;
 
     private String email;
+
+    private Integer gender;
 }

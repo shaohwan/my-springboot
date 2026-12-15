@@ -37,7 +37,19 @@ public class UserVO {
     private String phone;
 
     @ExcelIgnore
+    private Long orgId;
+
+    @ExcelProperty(value = "所属机构", index = 10)
+    private String orgName;
+
+    @ExcelIgnore
     private String avatar;
+
+    @ExcelIgnore
+    private Integer gender;
+
+    @ExcelIgnore
+    private String signature;
 
     @ExcelProperty(value = "启用状态", index = 5, converter = EnabledConverter.class)
     private Boolean enabled;

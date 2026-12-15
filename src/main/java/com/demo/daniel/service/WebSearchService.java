@@ -72,35 +72,21 @@ public class WebSearchService {
      * 熔断时长:期间不再调检索,直接告知用户
      */
     private static final long CIRCUIT_BREAK_MS = 5 * 60 * 1000L;
-
+    /**
+     * 按发布日期倒序,无日期的排最后
+     */
+    private static final Comparator<JsonNode> BY_DATE_DESC =
+            (a, b) -> dateKey(b).compareTo(dateKey(a));
+    private final HttpClient httpClient = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(10))
+            .build();
     /**
      * 熔断截止时间(epoch millis);0 表示未熔断
      */
     private volatile long searchDisabledUntil = 0L;
-
     private volatile String lastSearchError = "";
-
     @Autowired
     private AgentScopeProperties properties;
-
-    private final HttpClient httpClient = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(10))
-            .build();
-
-    public boolean shouldSearch(String question) {
-        AgentScopeProperties.Model model = properties.getModel();
-        if (!model.isForcedSearch() || StringUtils.isBlank(question)) {
-            return false;
-        }
-        List<String> keywords = model.getSearchTriggerKeywords();
-        if (keywords == null || keywords.isEmpty()) {
-            return true;
-        }
-        if (hitsKeyword(question, keywords)) {
-            return true;
-        }
-        return model.isSearchEntityTrigger() && hasTechEntity(question);
-    }
 
     private static boolean hitsKeyword(String question, List<String> keywords) {
         if (StringUtils.isBlank(question) || keywords == null || keywords.isEmpty()) {
@@ -120,6 +106,108 @@ public class WebSearchService {
             }
         }
         return false;
+    }
+
+    /**
+     * 取 yyyy-MM-dd 前缀,字典序即时间序
+     */
+    private static String dateKey(JsonNode node) {
+        String date = text(node, "publish_date");
+        return date.length() >= 10 ? date.substring(0, 10) : "0000-00-00";
+    }
+
+    public static String extractAskedDate(String question) {
+        if (question == null) {
+            return null;
+        }
+        for (Map.Entry<String, Integer> relative : RELATIVE_DAYS.entrySet()) {
+            if (question.contains(relative.getKey())) {
+                return LocalDate.now().plusDays(relative.getValue()).toString();
+            }
+        }
+        Matcher iso = ISO_DATE.matcher(question);
+        if (iso.find()) {
+            return String.format("%s-%02d-%02d", iso.group(1),
+                    Integer.parseInt(iso.group(2)), Integer.parseInt(iso.group(3)));
+        }
+        Matcher cn = CN_DATE.matcher(question);
+        if (cn.find()) {
+            String year = cn.group(1) != null ? cn.group(1) : String.valueOf(LocalDate.now().getYear());
+            return String.format("%s-%02d-%02d", year,
+                    Integer.parseInt(cn.group(2)), Integer.parseInt(cn.group(3)));
+        }
+        return null;
+    }
+
+    private static boolean isUsageQuestion(String question) {
+        String lower = question.toLowerCase(Locale.ROOT);
+        return USAGE_HINTS.stream().anyMatch(lower::contains);
+    }
+
+    private static String extractAsciiEntity(String question) {
+        Matcher matcher = ASCII_ENTITY.matcher(question);
+        List<String> words = new ArrayList<>();
+        while (matcher.find() && words.size() < 4) {
+            words.add(matcher.group());
+        }
+        return String.join(" ", words);
+    }
+
+    private static String errorReason(HttpResponse<String> response) {
+        String body = response.body();
+        if (StringUtils.isNotBlank(body)) {
+            try {
+                JsonNode root = JsonUtils.parse(body);
+                if (root != null) {
+                    String message = root.path("error").path("message").asText("");
+                    String code = root.path("error").path("code").asText("");
+                    if (!message.isBlank()) {
+                        return code.isBlank() ? message : message + "(错误码 " + code + ")";
+                    }
+                }
+            } catch (Exception ignored) {
+                // 响应不是 JSON,退回状态码
+            }
+        }
+        return "HTTP " + response.statusCode();
+    }
+
+    private static boolean isFatal(HttpResponse<String> response) {
+        String body = response.body();
+        if (StringUtils.isEmpty(body)) {
+            return false;
+        }
+        return FATAL_CODES.stream().anyMatch(code -> body.contains("\"code\":\"" + code + "\""));
+    }
+
+    private static String text(JsonNode node, String field) {
+        JsonNode v = node.path(field);
+        return v.isMissingNode() || v.isNull() ? "" : v.asText("").trim();
+    }
+
+    private static String brief(String s) {
+        String t = s.trim();
+        return t.length() <= MAX_SNIPPET ? t : t.substring(0, MAX_SNIPPET) + "…";
+    }
+
+    private static String trimSlash(String baseUrl) {
+        String u = baseUrl == null ? "" : baseUrl.trim();
+        return u.endsWith("/") ? u.substring(0, u.length() - 1) : u;
+    }
+
+    public boolean shouldSearch(String question) {
+        AgentScopeProperties.Model model = properties.getModel();
+        if (!model.isForcedSearch() || StringUtils.isBlank(question)) {
+            return false;
+        }
+        List<String> keywords = model.getSearchTriggerKeywords();
+        if (keywords == null || keywords.isEmpty()) {
+            return true;
+        }
+        if (hitsKeyword(question, keywords)) {
+            return true;
+        }
+        return model.isSearchEntityTrigger() && hasTechEntity(question);
     }
 
     public SearchBundle retrieve(String question) {
@@ -164,26 +252,6 @@ public class WebSearchService {
             return new SearchBundle("", "", reason);
         }
         return new SearchBundle(format(items, newest), "0000-00-00".equals(newest) ? "" : newest, "");
-    }
-
-    /**
-     * 检索结果:资料文本 + 最新发布日期 + 失败原因(成功为空串)
-     */
-    public record SearchBundle(String refs, String newestDate, String error) {
-    }
-
-    /**
-     * 按发布日期倒序,无日期的排最后
-     */
-    private static final Comparator<JsonNode> BY_DATE_DESC =
-            (a, b) -> dateKey(b).compareTo(dateKey(a));
-
-    /**
-     * 取 yyyy-MM-dd 前缀,字典序即时间序
-     */
-    private static String dateKey(JsonNode node) {
-        String date = text(node, "publish_date");
-        return date.length() >= 10 ? date.substring(0, 10) : "0000-00-00";
     }
 
     private List<String> rewriteQueries(String question, String year) {
@@ -252,29 +320,6 @@ public class WebSearchService {
         return news ? newsRecency : model.getSearchRecencyFilter();
     }
 
-    public static String extractAskedDate(String question) {
-        if (question == null) {
-            return null;
-        }
-        for (Map.Entry<String, Integer> relative : RELATIVE_DAYS.entrySet()) {
-            if (question.contains(relative.getKey())) {
-                return LocalDate.now().plusDays(relative.getValue()).toString();
-            }
-        }
-        Matcher iso = ISO_DATE.matcher(question);
-        if (iso.find()) {
-            return String.format("%s-%02d-%02d", iso.group(1),
-                    Integer.parseInt(iso.group(2)), Integer.parseInt(iso.group(3)));
-        }
-        Matcher cn = CN_DATE.matcher(question);
-        if (cn.find()) {
-            String year = cn.group(1) != null ? cn.group(1) : String.valueOf(LocalDate.now().getYear());
-            return String.format("%s-%02d-%02d", year,
-                    Integer.parseInt(cn.group(2)), Integer.parseInt(cn.group(3)));
-        }
-        return null;
-    }
-
     private List<String> fallbackQueries(String question, String year) {
         String entity = extractAsciiEntity(question);
         String askedDate = extractAskedDate(question);
@@ -297,20 +342,6 @@ public class WebSearchService {
         return List.of(q + tail + " latest release version " + year,
                 q + tail + " release notes " + year,
                 q + " " + year + " 更新 发布");
-    }
-
-    private static boolean isUsageQuestion(String question) {
-        String lower = question.toLowerCase(Locale.ROOT);
-        return USAGE_HINTS.stream().anyMatch(lower::contains);
-    }
-
-    private static String extractAsciiEntity(String question) {
-        Matcher matcher = ASCII_ENTITY.matcher(question);
-        List<String> words = new ArrayList<>();
-        while (matcher.find() && words.size() < 4) {
-            words.add(matcher.group());
-        }
-        return String.join(" ", words);
     }
 
     private List<JsonNode> searchOnce(String query, String recency, List<String> failures) {
@@ -363,25 +394,6 @@ public class WebSearchService {
             log.warn("强制联网检索失败(不影响对话,模型将按无参考资料处理): query={}, {}", query, e.getMessage());
             return List.of();
         }
-    }
-
-    private static String errorReason(HttpResponse<String> response) {
-        String body = response.body();
-        if (StringUtils.isNotBlank(body)) {
-            try {
-                JsonNode root = JsonUtils.parse(body);
-                if (root != null) {
-                    String message = root.path("error").path("message").asText("");
-                    String code = root.path("error").path("code").asText("");
-                    if (!message.isBlank()) {
-                        return code.isBlank() ? message : message + "(错误码 " + code + ")";
-                    }
-                }
-            } catch (Exception ignored) {
-                // 响应不是 JSON,退回状态码
-            }
-        }
-        return "HTTP " + response.statusCode();
     }
 
     private void tripCircuit(String reason) {
@@ -492,26 +504,9 @@ public class WebSearchService {
         return response;
     }
 
-    private static boolean isFatal(HttpResponse<String> response) {
-        String body = response.body();
-        if (StringUtils.isEmpty(body)) {
-            return false;
-        }
-        return FATAL_CODES.stream().anyMatch(code -> body.contains("\"code\":\"" + code + "\""));
-    }
-
-    private static String text(JsonNode node, String field) {
-        JsonNode v = node.path(field);
-        return v.isMissingNode() || v.isNull() ? "" : v.asText("").trim();
-    }
-
-    private static String brief(String s) {
-        String t = s.trim();
-        return t.length() <= MAX_SNIPPET ? t : t.substring(0, MAX_SNIPPET) + "…";
-    }
-
-    private static String trimSlash(String baseUrl) {
-        String u = baseUrl == null ? "" : baseUrl.trim();
-        return u.endsWith("/") ? u.substring(0, u.length() - 1) : u;
+    /**
+     * 检索结果:资料文本 + 最新发布日期 + 失败原因(成功为空串)
+     */
+    public record SearchBundle(String refs, String newestDate, String error) {
     }
 }

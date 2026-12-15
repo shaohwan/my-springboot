@@ -90,6 +90,14 @@ public class UserController {
         return ApiResponse.ok();
     }
 
+    @Operation(summary = "保存当前用户手写签名")
+    @PutMapping("/signature")
+    @OperateLog(module = "用户管理", name = "保存个人签名", type = LogOperateType.EDIT)
+    public ApiResponse<Void> updateSignature(@RequestBody UserSignatureDTO request) {
+        userService.updateSignature(request);
+        return ApiResponse.ok();
+    }
+
     @Operation(summary = "获取当前用户界面设置")
     @GetMapping("/settings")
     public ApiResponse<String> getSettings() {

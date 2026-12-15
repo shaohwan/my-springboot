@@ -21,7 +21,11 @@ public class UserUpsertDTO {
 
     private String avatar;
 
+    private Integer gender;
+
     private Boolean enabled;
+
+    private Long orgId;
 
     private List<Long> roleIds;
 

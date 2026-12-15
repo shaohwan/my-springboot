@@ -32,7 +32,10 @@ public enum ErrorCode {
     JOB_LOG_NOT_EXIST(1013, "任务日志不存在"),
 
     POSITION_NOT_EXIST(1014, "岗位不存在"),
-    POSITION_IN_USE(1015, "岗位正被使用");
+    POSITION_IN_USE(1015, "岗位正被使用"),
+
+    ORG_NOT_EXIST(1016, "机构不存在"),
+    ORG_IN_USE(1017, "机构正被使用");
 
     private final int code;
     private final String message;

@@ -1,6 +1,7 @@
 package com.demo.daniel.convert;
 
 import com.demo.daniel.model.dto.UserUpsertDTO;
+import com.demo.daniel.model.entity.Org;
 import com.demo.daniel.model.entity.User;
 import com.demo.daniel.model.vo.PositionVO;
 import com.demo.daniel.model.vo.RoleVO;
@@ -26,6 +27,11 @@ public class UserConvert {
         Set<PositionVO> positions = new HashSet<>();
         user.getPositions().forEach(position -> positions.add(PositionConvert.convertToVO(position)));
         userVO.setPositions(positions);
+
+        // 机构只取扁平字段,不把整棵树带出去
+        Org org = user.getOrg();
+        userVO.setOrgId(org == null ? null : org.getId());
+        userVO.setOrgName(org == null ? null : org.getName());
         return userVO;
     }
 

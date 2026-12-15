@@ -43,6 +43,19 @@ public class User {
     @Column(name = "avatar")
     private String avatar;
 
+    // 性别: 0-男 1-女 2-未知
+    @Column(name = "gender")
+    private Integer gender;
+
+    // 个人签名,存手写板导出的图片 dataURL
+    @Column(name = "signature", columnDefinition = "TEXT")
+    private String signature;
+
+    // 所属机构,允许为空
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "org_id")
+    private Org org;
+
     // 前端偏好设置(主题/布局),存 JSON 字符串
     @Column(name = "settings", columnDefinition = "TEXT")
     private String settings;

@@ -63,6 +63,51 @@ public class AssistantService {
     @Autowired
     private UserService userService;
 
+    /**
+     * 展示用:历史里残留的注入资料只显示用户原问题
+     */
+    private static String stripRefs(String text) {
+        if (!StringUtils.contains(text, REF_BLOCK_MARK)) {
+            return text;
+        }
+        String original = originalQuestion(text);
+        return original == null ? "" : original;
+    }
+
+    /**
+     * 取出注入块里的用户原问题;没有分隔标记返回 null
+     */
+    private static String originalQuestion(String text) {
+        int idx = text.lastIndexOf(USER_QUESTION_MARK);
+        return idx >= 0 ? text.substring(idx + USER_QUESTION_MARK.length()).trim() : null;
+    }
+
+    private static void sleepQuietly() {
+        try {
+            Thread.sleep(250L);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private static String friendlyError(Throwable e) {
+        String message = StringUtils.defaultString(e.getMessage());
+        Throwable root = e;
+        while (root.getCause() != null) {
+            root = root.getCause();
+        }
+        String rootMessage = StringUtils.defaultString(root.getMessage());
+        String all = message + " " + rootMessage;
+        if (all.contains("429") || all.contains("1305") || all.contains("Retries exhausted")
+                || all.contains("RateLimit") || all.contains("访问量过大")) {
+            return "\n[提示] 当前模型访问量过大,请稍后再试一次。";
+        }
+        if (all.contains("timeout") || all.contains("Timeout")) {
+            return "\n[提示] 模型响应超时,请稍后再试一次。";
+        }
+        return "\n[提示] 本次回答生成失败,请稍后重试。";
+    }
+
     public Flux<String> chat(String username, String sessionId, String message) {
         String userId;
         try {
@@ -152,25 +197,6 @@ public class AssistantService {
     }
 
     /**
-     * 展示用:历史里残留的注入资料只显示用户原问题
-     */
-    private static String stripRefs(String text) {
-        if (!StringUtils.contains(text, REF_BLOCK_MARK)) {
-            return text;
-        }
-        String original = originalQuestion(text);
-        return original == null ? "" : original;
-    }
-
-    /**
-     * 取出注入块里的用户原问题;没有分隔标记返回 null
-     */
-    private static String originalQuestion(String text) {
-        int idx = text.lastIndexOf(USER_QUESTION_MARK);
-        return idx >= 0 ? text.substring(idx + USER_QUESTION_MARK.length()).trim() : null;
-    }
-
-    /**
      * 前端只存了用户名,会话状态一律按用户 id 隔离
      */
     private String resolveUserId(String username) {
@@ -183,32 +209,6 @@ public class AssistantService {
 
     private void saveState(String userId, String sessionId, AgentState state) {
         stateStore.save(userId, sessionId, properties.getMemory().getStateKey(), state);
-    }
-
-    private static void sleepQuietly() {
-        try {
-            Thread.sleep(250L);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
-    }
-
-    private static String friendlyError(Throwable e) {
-        String message = StringUtils.defaultString(e.getMessage());
-        Throwable root = e;
-        while (root.getCause() != null) {
-            root = root.getCause();
-        }
-        String rootMessage = StringUtils.defaultString(root.getMessage());
-        String all = message + " " + rootMessage;
-        if (all.contains("429") || all.contains("1305") || all.contains("Retries exhausted")
-                || all.contains("RateLimit") || all.contains("访问量过大")) {
-            return "\n[提示] 当前模型访问量过大,请稍后再试一次。";
-        }
-        if (all.contains("timeout") || all.contains("Timeout")) {
-            return "\n[提示] 模型响应超时,请稍后再试一次。";
-        }
-        return "\n[提示] 本次回答生成失败,请稍后重试。";
     }
 
     private Augmented enrichWithReferences(String rawMessage, ContinueContext plan) {
@@ -260,9 +260,6 @@ public class AssistantService {
                 + "只有本条消息开头的这段资料才是本轮检索结果;历史里如果出现其它参考资料(上一轮残留),一律忽略,不得当成本轮的资料。"
                 + "不要复述本段参考资料原文】\n"
                 + refs + "\n\n【用户问题】\n" + plan.message(), true);
-    }
-
-    private record Augmented(String message, boolean injected) {
     }
 
     private Flux<String> streamAnswer(String augmented, ContinueContext plan, RuntimeContext context) {
@@ -325,6 +322,40 @@ public class AssistantService {
                 + "不要重复上面已经输出过的文字,不要重新写标题、开头和已完成的小节】\n"
                 + message;
         return new ContinueContext(hinted, printed);
+    }
+
+    public void appendInterruptedTurn(String username, String sessionId, String userMessage, String assistantMessage) {
+        String userId = resolveUserId(username);
+        AgentState state = loadState(userId, sessionId)
+                .orElseGet(() -> AgentState.builder().userId(userId).sessionId(sessionId).build());
+        List<Msg> context = state.contextMutable();
+        Msg tail = context.isEmpty() ? null : context.get(context.size() - 1);
+        if (tail != null && tail.getRole() == MsgRole.ASSISTANT) {
+            log.info("会话末条已是完整回复,跳过补写: userId={}, sessionId={}", userId, sessionId);
+            return;
+        }
+        // 用户问题可能已保存,只补 AI 半截内容
+        boolean userAlreadySaved = tail != null && tail.getRole() == MsgRole.USER
+                && Objects.equals(tail.getTextContent(), userMessage);
+        if (!userAlreadySaved && StringUtils.isNotBlank(userMessage)) {
+            context.add(new UserMessage(userMessage));
+        }
+        if (StringUtils.isNotBlank(assistantMessage)) {
+            // 追加中断标记,后续"继续"时接着写而不是重讲
+            context.add(new AssistantMessage(assistantMessage + INTERRUPTED_MARK));
+        }
+        saveState(userId, sessionId, state);
+        log.info("已补写中断轮次: userId={}, sessionId={}, contextSize={}", userId, sessionId, context.size());
+    }
+
+    public void clearSessions(String username, List<String> sessionIds) {
+        String userId = resolveUserId(username);
+        sessionIds.stream()
+                .filter(StringUtils::isNotBlank)
+                .forEach(sessionId -> stateStore.delete(userId, sessionId));
+    }
+
+    private record Augmented(String message, boolean injected) {
     }
 
     private record ContinueContext(String message, String printedBeforeInterrupt) {
@@ -474,36 +505,5 @@ public class AssistantService {
             pending.setLength(0);
             return out.isEmpty() ? List.of() : List.of(out);
         }
-    }
-
-    public void appendInterruptedTurn(String username, String sessionId, String userMessage, String assistantMessage) {
-        String userId = resolveUserId(username);
-        AgentState state = loadState(userId, sessionId)
-                .orElseGet(() -> AgentState.builder().userId(userId).sessionId(sessionId).build());
-        List<Msg> context = state.contextMutable();
-        Msg tail = context.isEmpty() ? null : context.get(context.size() - 1);
-        if (tail != null && tail.getRole() == MsgRole.ASSISTANT) {
-            log.info("会话末条已是完整回复,跳过补写: userId={}, sessionId={}", userId, sessionId);
-            return;
-        }
-        // 用户问题可能已保存,只补 AI 半截内容
-        boolean userAlreadySaved = tail != null && tail.getRole() == MsgRole.USER
-                && Objects.equals(tail.getTextContent(), userMessage);
-        if (!userAlreadySaved && StringUtils.isNotBlank(userMessage)) {
-            context.add(new UserMessage(userMessage));
-        }
-        if (StringUtils.isNotBlank(assistantMessage)) {
-            // 追加中断标记,后续"继续"时接着写而不是重讲
-            context.add(new AssistantMessage(assistantMessage + INTERRUPTED_MARK));
-        }
-        saveState(userId, sessionId, state);
-        log.info("已补写中断轮次: userId={}, sessionId={}, contextSize={}", userId, sessionId, context.size());
-    }
-
-    public void clearSessions(String username, List<String> sessionIds) {
-        String userId = resolveUserId(username);
-        sessionIds.stream()
-                .filter(StringUtils::isNotBlank)
-                .forEach(sessionId -> stateStore.delete(userId, sessionId));
     }
 }

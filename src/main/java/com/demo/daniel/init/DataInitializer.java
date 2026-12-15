@@ -52,7 +52,8 @@ public class DataInitializer implements CommandLineRunner {
                     menu("用户管理", "auth/user/index", "ChatRound", "user", "add", "edit", "delete", "search", "reset", "export"),
                     menu("角色管理", "auth/role/index", "Baseball", "role", "add", "edit", "delete", "search", "reset"),
                     menu("菜单管理", "auth/permission/index", "Burger", "permission", "add", "edit", "delete", "search", "reset"),
-                    menu("岗位管理", "auth/position/index", "AddLocation", "post", "add", "edit", "delete", "search", "reset")),
+                    menu("岗位管理", "auth/position/index", "AddLocation", "post", "add", "edit", "delete", "search", "reset"),
+                    menu("机构管理", "auth/org/index", "OfficeBuilding", "org", "add", "edit", "delete")),
             group("系统管理", "ForkSpoon",
                     menu("定时任务", "tool/job/index", "Present", "job", "add", "edit", "delete", "search", "reset", "run", "change-status"),
                     menu("任务日志", "tool/job/log/index", "UserFilled", "job:log", "search", "view"),
@@ -69,12 +70,19 @@ public class DataInitializer implements CommandLineRunner {
                             menu("缓存监控", "monitor/cache/index", "Bicycle", "monitor:cache", "all"))),
             group("AI大模型", "ZoomOut",
                     menu("智能聊天", "ai/index", "Watermelon")));
-
-    private record ButtonDef(String name, String code) {
-    }
-
-    private record MenuDef(String name, String url, String icon, List<ButtonDef> buttons, List<MenuDef> children) {
-    }
+    // 判重索引:菜单按 url、目录按 父节点+名称、按钮按权限码
+    private final Map<String, Permission> menusByUrl = new HashMap<>();
+    private final Map<String, Permission> groupsByKey = new HashMap<>();
+    private final Map<String, Permission> buttonsByCode = new HashMap<>();
+    @Autowired
+    private PermissionRepository permissionRepository;
+    @Autowired
+    private RoleRepository roleRepository;
+    @Autowired
+    private UserRepository userRepository;
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+    private int createdCount;
 
     private static MenuDef group(String name, String icon, MenuDef... children) {
         return new MenuDef(name, null, icon, List.of(), List.of(children));
@@ -90,21 +98,6 @@ public class DataInitializer implements CommandLineRunner {
                 .toList();
         return new MenuDef(name, url, icon, buttons, List.of());
     }
-
-    @Autowired
-    private PermissionRepository permissionRepository;
-    @Autowired
-    private RoleRepository roleRepository;
-    @Autowired
-    private UserRepository userRepository;
-    @Autowired
-    private PasswordEncoder passwordEncoder;
-
-    // 判重索引:菜单按 url、目录按 父节点+名称、按钮按权限码
-    private final Map<String, Permission> menusByUrl = new HashMap<>();
-    private final Map<String, Permission> groupsByKey = new HashMap<>();
-    private final Map<String, Permission> buttonsByCode = new HashMap<>();
-    private int createdCount;
 
     @Override
     @Transactional
@@ -245,5 +238,11 @@ public class DataInitializer implements CommandLineRunner {
             user.setRoles(roles);
         }
         return user;
+    }
+
+    private record ButtonDef(String name, String code) {
+    }
+
+    private record MenuDef(String name, String url, String icon, List<ButtonDef> buttons, List<MenuDef> children) {
     }
 }

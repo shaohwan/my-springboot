@@ -18,4 +18,6 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
     Optional<List<User>> findByRolesContaining(Role role);
 
     Optional<List<User>> findByPositionsContaining(Position position);
+
+    List<User> findByOrgId(Long orgId);
 }

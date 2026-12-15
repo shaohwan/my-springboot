@@ -3,17 +3,11 @@ package com.demo.daniel.service;
 import com.demo.daniel.convert.UserConvert;
 import com.demo.daniel.exception.BusinessException;
 import com.demo.daniel.model.ErrorCode;
-import com.demo.daniel.model.dto.UpdatePasswordDTO;
-import com.demo.daniel.model.dto.UserProfileDTO;
-import com.demo.daniel.model.dto.UserQueryDTO;
-import com.demo.daniel.model.dto.UserUpsertDTO;
+import com.demo.daniel.model.dto.*;
 import com.demo.daniel.model.entity.Permission;
 import com.demo.daniel.model.entity.User;
 import com.demo.daniel.model.vo.UserVO;
-import com.demo.daniel.repository.PermissionRepository;
-import com.demo.daniel.repository.PositionRepository;
-import com.demo.daniel.repository.RoleRepository;
-import com.demo.daniel.repository.UserRepository;
+import com.demo.daniel.repository.*;
 import com.demo.daniel.util.AppConstants;
 import com.demo.daniel.util.ExcelUtils;
 import com.demo.daniel.util.UserSpecifications;
@@ -34,12 +28,21 @@ import java.util.stream.Stream;
 @Service
 public class UserService {
 
+    /**
+     * 签名图存 TEXT 列(上限 64KB),留点余量防止写库报错
+     */
+    private static final int SIGNATURE_MAX_LENGTH = 60 * 1024;
+
     @Autowired
     private UserRepository userRepository;
     @Autowired
     private RoleRepository roleRepository;
     @Autowired
     private PositionRepository positionRepository;
+    @Autowired
+    private OrgRepository orgRepository;
+    @Autowired
+    private OrgService orgService;
     @Autowired
     private PermissionRepository permissionRepository;
     @Autowired
@@ -56,7 +59,12 @@ public class UserService {
     }
 
     public Page<User> getUsers(UserQueryDTO request) {
-        Specification<User> spec = UserSpecifications.buildSpecification(request.getUsername(), request.getEmail());
+        // 选了机构就覆盖该机构及其下级部门的人员
+        Collection<Long> orgIds = request.getOrgId() == null
+                ? null
+                : orgService.getSelfAndDescendantIds(request.getOrgId());
+        Specification<User> spec = UserSpecifications.buildSpecification(request.getUsername(), request.getEmail(),
+                request.getPhone(), request.getGender(), orgIds);
         return userRepository.findAll(spec, PageRequest.of(request.getPage(), request.getSize()));
     }
 
@@ -78,6 +86,12 @@ public class UserService {
         user.setPositions(Optional.ofNullable(request.getPositionIds())
                 .map(positionIds -> new HashSet<>(positionRepository.findAllById(positionIds)))
                 .orElseGet(HashSet::new));
+
+        // 所属机构允许清空,传 null 即不归属任何机构
+        user.setOrg(Optional.ofNullable(request.getOrgId())
+                .map(orgId -> orgRepository.findById(orgId)
+                        .orElseThrow(() -> new BusinessException(ErrorCode.ORG_NOT_EXIST.getCode(), "Org ID " + orgId + " not found")))
+                .orElse(null));
 
         userRepository.save(user);
     }
@@ -134,11 +148,24 @@ public class UserService {
             user.setRealName(request.getRealName());
             user.setPhone(request.getPhone());
             user.setEmail(request.getEmail());
+            user.setGender(request.getGender());
             userRepository.save(user);
         }, () -> {
             throw new BusinessException(ErrorCode.USER_NOT_EXIST.getCode(),
                     "User Name " + request.getUsername() + " not found");
         });
+    }
+
+    public void updateSignature(UserSignatureDTO request) {
+        String signature = StringUtils.trimToEmpty(request.getSignature());
+        if (signature.length() > SIGNATURE_MAX_LENGTH) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "签名图片过大,请减少笔画后重新保存");
+        }
+
+        User user = getProfile(currentUsername());
+        // 空串代表清除签名
+        user.setSignature(signature.isEmpty() ? null : signature);
+        userRepository.save(user);
     }
 
     public String getSettings() {
