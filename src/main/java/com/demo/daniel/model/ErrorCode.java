@@ -35,7 +35,9 @@ public enum ErrorCode {
     POSITION_IN_USE(1015, "岗位正被使用"),
 
     ORG_NOT_EXIST(1016, "机构不存在"),
-    ORG_IN_USE(1017, "机构正被使用");
+    ORG_IN_USE(1017, "机构正被使用"),
+
+    NOTICE_NOT_EXIST(1018, "公告不存在");
 
     private final int code;
     private final String message;

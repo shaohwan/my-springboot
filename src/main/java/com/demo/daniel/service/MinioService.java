@@ -33,7 +33,7 @@ public class MinioService extends FileService {
     private MinioClient minioClient;
 
     @Override
-    public void uploadFile(MultipartFile file) {
+    public Attachment uploadFile(MultipartFile file) {
         String bucketName = minioProperties.getBucket();
         String fileName = System.currentTimeMillis() + "_" + file.getOriginalFilename();
 
@@ -52,7 +52,7 @@ public class MinioService extends FileService {
         }
 
         String url = minioProperties.getEndpoint() + "/" + bucketName + "/" + fileName;
-        saveFile(fileName, url, file.getSize(), platform);
+        return saveFile(fileName, url, file.getSize(), platform);
     }
 
     @Override

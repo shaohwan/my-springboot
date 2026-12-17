@@ -26,7 +26,7 @@ public class OssService extends FileService {
     private AliyunProperties aliyunProperties;
 
     @Override
-    public void uploadFile(MultipartFile file) {
+    public Attachment uploadFile(MultipartFile file) {
         String bucketName = aliyunProperties.getOss().getBucket();
         String fileName = System.currentTimeMillis() + "_" + file.getOriginalFilename();
         String key = FILE_PREFIX + fileName;
@@ -38,7 +38,7 @@ public class OssService extends FileService {
         }
 
         String url = String.format("https://%s.%s/%s", bucketName, aliyunProperties.getOss().getEndpoint(), key);
-        saveFile(fileName, url, file.getSize(), platform);
+        return saveFile(fileName, url, file.getSize(), platform);
     }
 
     @Override

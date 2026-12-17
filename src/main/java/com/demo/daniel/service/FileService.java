@@ -25,7 +25,7 @@ public abstract class FileService {
     @Value("${cloud.provider}")
     protected String platform;
 
-    public abstract void uploadFile(MultipartFile file);
+    public abstract Attachment uploadFile(MultipartFile file);
 
     public abstract InputStream downloadFile(String name);
 
@@ -42,12 +42,12 @@ public abstract class FileService {
 
     public abstract void deleteFiles(List<Long> ids);
 
-    protected void saveFile(String fileName, String url, Long size, String platform) {
+    protected Attachment saveFile(String fileName, String url, Long size, String platform) {
         Attachment attachment = new Attachment();
         attachment.setName(fileName);
         attachment.setUrl(url);
         attachment.setSize(size);
         attachment.setPlatform(platform);
-        attachmentRepository.save(attachment);
+        return attachmentRepository.save(attachment);
     }
 }

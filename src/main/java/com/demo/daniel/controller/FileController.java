@@ -33,9 +33,8 @@ public class FileController {
     @PostMapping("/upload")
     @PreAuthorize("hasAuthority('file:upload')")
     @OperateLog(module = "文件管理", name = "上传文件", type = LogOperateType.ADD)
-    public ApiResponse<Void> uploadFile(@RequestParam("file") MultipartFile file) {
-        fileService.uploadFile(file);
-        return ApiResponse.ok();
+    public ApiResponse<AttachmentVO> uploadFile(@RequestParam("file") MultipartFile file) {
+        return ApiResponse.ok(AttachmentConvert.convertToVO(fileService.uploadFile(file)));
     }
 
     @Operation(summary = "分页查询附件列表")

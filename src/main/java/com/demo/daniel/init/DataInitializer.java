@@ -42,6 +42,14 @@ public class DataInitializer implements CommandLineRunner {
      */
     private static final String HOME_MENU_URL = "overview/index";
 
+    private static final String ROLE_ADMIN = "管理员";
+    private static final String ROLE_USER = "普通用户";
+
+    /**
+     * 普通用户不授予的顶级分组,整组连同子孙菜单和按钮一起排除
+     */
+    private static final String ROLE_USER_EXCLUDED_GROUP = "权限管理";
+
     /**
      * 菜单树声明:加菜单只改这里。启动时按 url / 权限码判重后补全,
      * 已存在的不会重复创建,也不会覆盖手工改过的名称、图标和排序
@@ -58,6 +66,7 @@ public class DataInitializer implements CommandLineRunner {
                     menu("定时任务", "tool/job/index", "Present", "job", "add", "edit", "delete", "search", "reset", "run", "change-status"),
                     menu("任务日志", "tool/job/log/index", "UserFilled", "job:log", "search", "view"),
                     menu("文件管理", "tool/attachment/index", "Link", "file", "search", "reset", "upload", "download", "delete"),
+                    menu("系统公告", "system/notice/index", "Bell", "notice", "add", "edit", "delete", "search", "reset"),
                     menu("数据图表", "chart/index", "Sunrise")),
             group("日志管理", "CaretBottom",
                     menu("登录日志", "log/login/index", "ChatRound", "log:login", "search", "reset", "export"),
@@ -105,7 +114,7 @@ public class DataInitializer implements CommandLineRunner {
         log.info("同步菜单与初始账号...");
         loadExisting();
         syncMenus(MENU_TREE, null);
-        Set<Role> roles = syncRoles();
+        Map<String, Role> roles = syncRoles();
         syncUsers(roles);
         log.info("初始化数据同步完成: 新增权限 {} 条", createdCount);
     }
@@ -171,25 +180,84 @@ public class DataInitializer implements CommandLineRunner {
         return (parent == null ? "root" : parent.getId()) + ":" + name;
     }
 
-    private Set<Role> syncRoles() {
+    private Map<String, Role> syncRoles() {
         List<Permission> allPermissions = permissionRepository.findAll();
-        Set<Role> roles = new HashSet<>();
-        roles.add(ensureRole("管理员", "管理员", allPermissions));
-        roles.add(ensureRole("普通用户", "普通用户", allPermissions));
+        Set<Long> excluded = collectSubtreeIds(allPermissions, ROLE_USER_EXCLUDED_GROUP);
+        Map<String, Role> roles = new LinkedHashMap<>();
+        roles.put(ROLE_ADMIN, ensureRole(ROLE_ADMIN, ROLE_ADMIN, allPermissions, Set.of()));
+        // 普通用户除权限管理整组外全部授予
+        roles.put(ROLE_USER, ensureRole(ROLE_USER, ROLE_USER,
+                allPermissions.stream().filter(p -> !excluded.contains(p.getId())).toList(), excluded));
         return roles;
     }
 
-    private Role ensureRole(String name, String description, List<Permission> allPermissions) {
+    /**
+     * 取顶级分组连同其下所有子孙权限的 ID
+     */
+    private Set<Long> collectSubtreeIds(List<Permission> allPermissions, String rootName) {
+        Optional<Permission> root = allPermissions.stream()
+                .filter(p -> p.getParent() == null && rootName.equals(p.getName()))
+                .findFirst();
+        if (root.isEmpty()) {
+            return Set.of();
+        }
+        Map<Long, List<Permission>> childrenByParent = new HashMap<>();
+        for (Permission p : allPermissions) {
+            Permission parent = p.getParent();
+            if (parent != null && parent.getId() != null) {
+                childrenByParent.computeIfAbsent(parent.getId(), k -> new ArrayList<>()).add(p);
+            }
+        }
+        Set<Long> ids = new HashSet<>();
+        Deque<Long> queue = new ArrayDeque<>();
+        queue.add(root.get().getId());
+        while (!queue.isEmpty()) {
+            Long id = queue.poll();
+            if (!ids.add(id)) {
+                continue;
+            }
+            childrenByParent.getOrDefault(id, List.of()).forEach(child -> queue.add(child.getId()));
+        }
+        return ids;
+    }
+
+    private Role ensureRole(String name, String description, List<Permission> permissions, Set<Long> revoked) {
         Role role = roleRepository.findByName(name)
                 .orElseGet(() -> createRole(name, description, new HashSet<>()));
-        // 只补齐缺的授权,已有的授权不动
-        role.getPermissions().addAll(allPermissions);
+        Set<Permission> granted = role.getPermissions();
+        // 补齐缺的授权
+        granted.addAll(permissions);
+        // 收回不该保留的授权,不然角色会越攒越多
+        if (!revoked.isEmpty()) {
+            for (Permission grantedPermission : List.copyOf(granted)) {
+                if (revoked.contains(grantedPermission.getId())) {
+                    granted.remove(grantedPermission);
+                }
+            }
+        }
         return roleRepository.save(role);
     }
 
-    private void syncUsers(Set<Role> roles) {
-        createUserIfAbsent("daniel", "Daniel Wang", "123456", Boolean.FALSE, "daniel@qq.com", "13913133777", roles);
+    private void syncUsers(Map<String, Role> roles) {
+        Set<Role> userRoles = Set.of(roles.get(ROLE_USER));
+        createUserIfAbsent("daniel", "王达瓦", "123456", Boolean.FALSE, "daniel@qq.com", "13913133777", userRoles);
+        createUserIfAbsent("echo", "木木子", "123456", Boolean.FALSE, "66@123.com", "13913133772", userRoles);
+        createUserIfAbsent("nick", "妮妮克", "123456", Boolean.FALSE, "888@456.com", "13811457973", userRoles);
+        createUserIfAbsent("jack", "吴杰克", "123456", Boolean.FALSE, "99@qq.com", "13133445566", userRoles);
         createUserIfAbsent("admin", "admin", "admin", Boolean.TRUE, "admin@qq.com", "13913133666", null);
+        attachUserRole(roles.get(ROLE_USER));
+    }
+
+    // 存量账号没挂角色会让菜单空掉,统一补个普通用户
+    private void attachUserRole(Role role) {
+        userRepository.findAll().forEach(user -> {
+            if (Boolean.TRUE.equals(user.getSuperAdmin()) || !user.getRoles().isEmpty()) {
+                return;
+            }
+            user.getRoles().add(role);
+            userRepository.save(user);
+            log.info("补挂角色: {} -> {}", user.getUsername(), role.getName());
+        });
     }
 
     private void createUserIfAbsent(String username, String realName, String password, Boolean superAdmin,
@@ -235,7 +303,7 @@ public class DataInitializer implements CommandLineRunner {
         user.setEmail(email);
         user.setPhone(phone);
         if (roles != null) {
-            user.setRoles(roles);
+            user.setRoles(new HashSet<>(roles));
         }
         return user;
     }

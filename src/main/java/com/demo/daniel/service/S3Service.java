@@ -32,7 +32,7 @@ public class S3Service extends FileService {
     private AwsProperties awsProperties;
 
     @Override
-    public void uploadFile(MultipartFile file) {
+    public Attachment uploadFile(MultipartFile file) {
         String bucketName = awsProperties.getS3().getBucket();
         String fileName = System.currentTimeMillis() + "_" + file.getOriginalFilename();
         String key = FILE_PREFIX + fileName;
@@ -49,7 +49,7 @@ public class S3Service extends FileService {
         }
 
         String url = s3Client.utilities().getUrl(builder -> builder.bucket(bucketName).key(key)).toExternalForm();
-        saveFile(fileName, url, file.getSize(), platform);
+        return saveFile(fileName, url, file.getSize(), platform);
     }
 
     @Override
