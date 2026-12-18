@@ -24,7 +24,8 @@ public class Notice {
     @Column(name = "title", nullable = false)
     private String title;
 
-    @Column(name = "content", columnDefinition = "TEXT")
+    // 富文本的表格标签很占字符,TEXT 只有 64K,给到 MEDIUMTEXT
+    @Column(name = "content", columnDefinition = "mediumtext")
     private String content;
 
     // 附件 ID 列表,逗号分隔,附件本身还是存在 sys_attachment

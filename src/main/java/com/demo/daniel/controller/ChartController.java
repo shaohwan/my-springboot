@@ -2,8 +2,7 @@ package com.demo.daniel.controller;
 
 import com.demo.daniel.model.ApiResponse;
 import com.demo.daniel.model.vo.ChartVO;
-import com.demo.daniel.service.chart.ChartLogLoginService;
-import com.demo.daniel.service.chart.ChartLogOperateService;
+import com.demo.daniel.service.chart.*;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,13 +22,30 @@ public class ChartController {
     private ChartLogOperateService chartLogOperateService;
     @Autowired
     private ChartLogLoginService chartLogLoginService;
+    @Autowired
+    private ChartUserService chartUserService;
+    @Autowired
+    private ChartAttachmentService chartAttachmentService;
+    @Autowired
+    private ChartScheduleJobService chartScheduleJobService;
 
     @Operation(summary = "按图表 ID 获取统计数据")
     @GetMapping
     public ApiResponse<ChartVO> getChart(@RequestParam("chartId") int chartId) {
+        // 图表编号与前端卡片一一对应,新增图表往后追加,别复用旧编号
         ChartVO chart = switch (chartId) {
             case 1 -> chartLogOperateService.getDailyUserOperateCounts();
             case 2 -> chartLogLoginService.getDailyUserLoginCounts();
+            case 3 -> chartLogOperateService.getModuleOperateRank();
+            case 4 -> chartLogOperateService.getModuleDurationRank();
+            case 5 -> chartLogLoginService.getAddressDistribution();
+            case 6 -> chartLogLoginService.getHourlyLoginDistribution();
+            case 7 -> chartUserService.getOrgUserDistribution();
+            case 8 -> chartUserService.getMonthlyUserGrowth();
+            case 9 -> chartAttachmentService.getPlatformStats();
+            case 10 -> chartScheduleJobService.getSuccessRate();
+            case 11 -> chartScheduleJobService.getDailyExecuteResult();
+            case 12 -> chartUserService.getGenderDistribution();
             default ->
                 // empty data
                     ChartVO.builder().title("").type("").labels(new String[]{}).series(List.of()).build();

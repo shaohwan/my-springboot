@@ -27,5 +27,15 @@ public class ChartVO {
         private String name;
 
         private int[] data;
+
+        /**
+         * 单系列类型,组合图靠它区分柱和线,为空时沿用图表整体的 type
+         */
+        private String type;
+
+        /**
+         * 双 Y 轴时指向哪个轴,缺省 0
+         */
+        private Integer yAxisIndex;
     }
 }

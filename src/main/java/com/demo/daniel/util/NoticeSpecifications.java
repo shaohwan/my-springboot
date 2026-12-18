@@ -129,8 +129,8 @@ public class NoticeSpecifications {
         Predicate flag = Boolean.TRUE.equals(deleted)
                 ? criteriaBuilder.equal(read.get("deleted"), Boolean.TRUE)
                 : criteriaBuilder.or(
-                        criteriaBuilder.equal(read.get("deleted"), Boolean.FALSE),
-                        criteriaBuilder.isNull(read.get("deleted")));
+                criteriaBuilder.equal(read.get("deleted"), Boolean.FALSE),
+                criteriaBuilder.isNull(read.get("deleted")));
         subquery.select(read.get("id"))
                 .where(criteriaBuilder.and(
                         criteriaBuilder.equal(read.get("noticeId"), root.get("id")),

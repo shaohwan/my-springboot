@@ -33,7 +33,8 @@ public class LogOperate {
     @Column(name = "request_method")
     private String requestMethod;
 
-    @Column(name = "request_parameters")
+    // 富文本一类参数整段会进来,varchar(255) 存不下,建表直接给 text
+    @Column(name = "request_parameters", columnDefinition = "text")
     private String requestParameters;
 
     @Column(name = "ip")

@@ -9,6 +9,7 @@ import com.demo.daniel.util.IpUtils;
 import com.demo.daniel.util.JsonUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.time.StopWatch;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
@@ -26,7 +27,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
-import static com.demo.daniel.util.AppConstants.RESULT_MESSAGE_LENGTH_LIMIT;
+import static com.demo.daniel.util.AppConstants.*;
 
 @Slf4j
 @Aspect
@@ -48,13 +49,15 @@ public class LogOperateAspect {
         logOperate.setName(operateLog.name());
         logOperate.setType(operateLog.type().length > 0 ? operateLog.type()[0] : LogOperateType.OTHER);
         logOperate.setCreateTime(LocalDateTime.now());
-        logOperate.setUsername(username);
+        logOperate.setUsername(StringUtils.abbreviate(username, LOG_TEXT_LENGTH_LIMIT));
         logOperate.setIp(ip);
         logOperate.setAddress(IpUtils.getLocationByIp(ip));
-        logOperate.setUserAgent(IpUtils.getUserAgent(request));
+        logOperate.setUserAgent(StringUtils.abbreviate(IpUtils.getUserAgent(request), LOG_TEXT_LENGTH_LIMIT));
         logOperate.setRequestUri(request.getRequestURI());
         logOperate.setRequestMethod(request.getMethod());
-        logOperate.setRequestParameters(getRequestParameters(request, joinPoint));
+        // 富文本正文整段都在参数里,不给上限日志表会无限膨胀
+        logOperate.setRequestParameters(
+                StringUtils.abbreviate(getRequestParameters(request, joinPoint), REQUEST_PARAMETERS_LENGTH_LIMIT));
 
         // Execute the method and handle result
         try {
@@ -64,15 +67,26 @@ public class LogOperateAspect {
             return result;
         } catch (Throwable cause) {
             logOperate.setStatus(LogStatus.FAILURE);
-            logOperate.setResultMessage(cause.getMessage().length() > RESULT_MESSAGE_LENGTH_LIMIT
-                    ? cause.getMessage().substring(0, RESULT_MESSAGE_LENGTH_LIMIT) : cause.getMessage());
+            // 很多异常没有 message,不能直接取长度
+            logOperate.setResultMessage(StringUtils.abbreviate(cause.getMessage(), RESULT_MESSAGE_LENGTH_LIMIT));
             throw cause;
         } finally {
             // Set duration
             stopwatch.stop();
             logOperate.setDuration(stopwatch.getTime(TimeUnit.MILLISECONDS));
             // Save to database
+            saveQuietly(logOperate);
+        }
+    }
+
+    /**
+     * 日志只是旁路记录,写失败不能把业务一起带崩
+     */
+    private void saveQuietly(LogOperate logOperate) {
+        try {
             logOperateRepository.save(logOperate);
+        } catch (Exception e) {
+            log.error("操作日志入库失败: {}", e.getMessage());
         }
     }
 
