@@ -48,4 +48,19 @@ public class AppConstants {
      * 日志表里仍是 varchar(255) 的字段统一按这个截,超长会被 MySQL 直接拒掉
      */
     public static final Integer LOG_TEXT_LENGTH_LIMIT = 255;
+
+    /**
+     * 会话存活缓存,key 后会话号。只是数据库的副本,查不到就回源,缓存被清也不会让被踢的会话复活
+     */
+    public static final String SESSION_CACHE_PREFIX = "demo:online:session:";
+
+    /**
+     * 过滤器解出的当前会话号放在这个请求属性上,退出登录和强制下线要知道是哪一端在操作
+     */
+    public static final String SESSION_ID_ATTR = "currentSessionId";
+
+    /**
+     * User-Agent 入库长度上限,浏览器发的串长度不可控,超了 MySQL 会直接拒
+     */
+    public static final Integer USER_AGENT_LENGTH_LIMIT = 512;
 }

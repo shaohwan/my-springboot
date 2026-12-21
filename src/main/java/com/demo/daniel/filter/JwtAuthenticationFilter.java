@@ -4,6 +4,8 @@ import com.demo.daniel.exception.AuthException;
 import com.demo.daniel.model.ErrorCode;
 import com.demo.daniel.properties.SecurityProperties;
 import com.demo.daniel.service.JwtTokenProvider;
+import com.demo.daniel.service.SessionService;
+import com.demo.daniel.util.AppConstants;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.HttpServletRequest;
@@ -31,6 +33,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private JwtTokenProvider jwtTokenProvider;
     @Autowired
     private SecurityProperties securityProperties;
+    @Autowired
+    private SessionService sessionService;
 
     @Override
     protected boolean shouldNotFilter(@NonNull HttpServletRequest request) {
@@ -45,6 +49,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         try {
             if (token != null && jwtTokenProvider.validateToken(token)) {
                 String username = jwtTokenProvider.getUsernameFromToken(token);
+                String sessionId = jwtTokenProvider.getSessionId(token);
+
+                // 会话被关掉后,手里那张还没过期的 access token 靠会话存活状态拦下来
+                if (!sessionService.isAlive(sessionId)) {
+                    log.info("Session {} of user {} is no longer valid", sessionId, username);
+                    sendErrorResponse(response, "登录会话已失效，请重新登录");
+                    return;
+                }
+
+                // 后面的退出登录和强制下线要拿它判断是哪一端在操作
+                request.setAttribute(AppConstants.SESSION_ID_ATTR, sessionId);
+
                 var authorities = jwtTokenProvider.getAuthoritiesFromToken(token);
 
                 UsernamePasswordAuthenticationToken authentication =

@@ -34,7 +34,8 @@ public class DataInitializer implements CommandLineRunner {
             Map.entry("change-status", "启停"),
             Map.entry("upload", "上传"),
             Map.entry("download", "下载"),
-            Map.entry("all", "查询")
+            Map.entry("all", "查询"),
+            Map.entry("force-logout", "强制下线")
     );
 
     /**
@@ -75,10 +76,12 @@ public class DataInitializer implements CommandLineRunner {
                     menu("SQL监控", "monitor/sql/index", "Chicken"),
                     menu("API文档", "tool/swagger/index", "Document"),
                     group("系统监控", "Headset",
+                            menu("在线用户", "monitor/online/index", "Avatar", "monitor:online", "all", "force-logout"),
                             menu("服务监控", "monitor/server/index", "BellFilled", "monitor:server", "all"),
                             menu("缓存监控", "monitor/cache/index", "Bicycle", "monitor:cache", "all"))),
             group("AI大模型", "ZoomOut",
                     menu("智能聊天", "ai/index", "Watermelon")));
+
     // 判重索引:菜单按 url、目录按 父节点+名称、按钮按权限码
     private final Map<String, Permission> menusByUrl = new HashMap<>();
     private final Map<String, Permission> groupsByKey = new HashMap<>();
@@ -244,7 +247,7 @@ public class DataInitializer implements CommandLineRunner {
         createUserIfAbsent("echo", "木木子", "123456", Boolean.FALSE, "66@123.com", "13913133772", userRoles);
         createUserIfAbsent("nick", "妮妮克", "123456", Boolean.FALSE, "888@456.com", "13811457973", userRoles);
         createUserIfAbsent("jack", "吴杰克", "123456", Boolean.FALSE, "99@qq.com", "13133445566", userRoles);
-        createUserIfAbsent("admin", "admin", "admin", Boolean.TRUE, "admin@qq.com", "13913133666", null);
+        createUserIfAbsent("admin", "Administrator", "admin", Boolean.TRUE, "admin@qq.com", "13913133666", null);
         attachUserRole(roles.get(ROLE_USER));
     }
 

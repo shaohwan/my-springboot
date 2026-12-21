@@ -8,12 +8,17 @@ import com.demo.daniel.model.dto.LogoutRequest;
 import com.demo.daniel.model.dto.RefreshRequest;
 import com.demo.daniel.model.entity.LogLoginOperation;
 import com.demo.daniel.model.entity.LogStatus;
+import com.demo.daniel.model.entity.User;
 import com.demo.daniel.model.entity.UserToken;
 import com.demo.daniel.model.vo.LoginVO;
 import com.demo.daniel.model.vo.RefreshVO;
 import com.demo.daniel.repository.TokenRepository;
 import com.demo.daniel.repository.UserRepository;
 import com.demo.daniel.util.AppConstants;
+import com.demo.daniel.util.HttpContextUtils;
+import com.demo.daniel.util.IpUtils;
+import jakarta.servlet.http.HttpServletRequest;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -38,6 +43,8 @@ public class AuthService {
     private UserService userService;
     @Autowired
     private LogLoginService logLoginService;
+    @Autowired
+    private SessionService sessionService;
 
     public LoginVO login(LoginRequest request) {
         userRepository.findByUsername(request.getUsername()).filter(user -> !user.getEnabled()).ifPresent(user -> {
@@ -51,7 +58,9 @@ public class AuthService {
         }
 
         String username = request.getUsername();
-        String accessToken = jwtTokenProvider.generateToken(username, userService.getRoles(username));
+        // 一次登录开一个会话,同账号多端各自独立,不再相互挤占 refresh token
+        String sessionId = UUID.randomUUID().toString();
+        String accessToken = jwtTokenProvider.generateToken(username, userService.getRoles(username), sessionId);
         String refreshToken = UUID.randomUUID().toString();
 
         LoginVO loginVO = new LoginVO();
@@ -63,53 +72,78 @@ public class AuthService {
         LocalDateTime refreshTokenExpiry = LocalDateTime.now().plusDays(Boolean.TRUE.equals(request.getRememberMe())
                 ? AppConstants.REFRESH_EXPIRY_REMEMBER : AppConstants.REFRESH_EXPIRY_NOT_REMEMBER);
 
-        upsertToken(username, refreshToken, refreshTokenExpiry);
+        createSession(username, sessionId, refreshToken, refreshTokenExpiry);
         return loginVO;
     }
 
     public void logout(LogoutRequest request) {
         String username = request.getUsername();
-        userRepository.findByUsername(username).ifPresentOrElse(user -> tokenRepository.findByUserId(user.getId()).ifPresent(ut -> {
-            ut.setRefreshTokenExpiry(LocalDateTime.now());
-            tokenRepository.save(ut);
+        User user = userRepository.findByUsername(username)
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_EXIST.getCode(), "User Name " + username + " not found"));
 
-            logLoginService.saveLog(username, LogStatus.SUCCESS, LogLoginOperation.LOGOUT_SUCCESS);
-        }), () -> {
-            throw new BusinessException(ErrorCode.USER_NOT_EXIST.getCode(), "User Name " + username + " not found");
-        });
+        // 退出只关当前这一端。拿不到会话号就说明请求头里没有可用 token,保守起见把该账号全关掉
+        String sessionId = currentSessionId();
+        if (sessionId == null) {
+            tokenRepository.findByUserIdAndRefreshTokenExpiryAfter(user.getId(), LocalDateTime.now())
+                    .forEach(sessionService::terminate);
+        } else {
+            tokenRepository.findBySessionId(sessionId).ifPresent(sessionService::terminate);
+        }
+
+        logLoginService.saveLog(username, LogStatus.SUCCESS, LogLoginOperation.LOGOUT_SUCCESS);
     }
 
     public RefreshVO refreshToken(RefreshRequest request) {
-        if (!isTokenExpired(request)) {
-            String accessToken = jwtTokenProvider.generateToken(request.getUsername(), userService.getRoles(request.getUsername()));
-            RefreshVO refreshVO = new RefreshVO();
-            refreshVO.setAccessToken(accessToken);
-            refreshVO.setRefreshToken(request.getRefreshToken());
-            return refreshVO;
-        } else {
-            throw new AuthException(ErrorCode.UNAUTHORIZED.getCode(), ErrorCode.UNAUTHORIZED.getMessage());
-        }
+        UserToken session = tokenRepository.findByRefreshToken(request.getRefreshToken())
+                .filter(token -> !token.getRefreshTokenExpiry().isBefore(LocalDateTime.now()))
+                .orElseThrow(() -> new AuthException(ErrorCode.UNAUTHORIZED.getCode(), ErrorCode.UNAUTHORIZED.getMessage()));
+
+        // 会话记录里已经有 userId,身份以它为准,不再信请求体里传来的用户名
+        String username = userRepository.findById(session.getUserId())
+                .map(User::getUsername)
+                .orElseThrow(() -> new AuthException(ErrorCode.UNAUTHORIZED.getCode(), ErrorCode.UNAUTHORIZED.getMessage()));
+
+        RefreshVO refreshVO = new RefreshVO();
+        refreshVO.setAccessToken(jwtTokenProvider.generateToken(username, userService.getRoles(username), session.getSessionId()));
+        refreshVO.setRefreshToken(request.getRefreshToken());
+        return refreshVO;
     }
 
     public Boolean isTokenExpired(RefreshRequest request) {
-        return userRepository.findByUsername(request.getUsername())
-                .map(user -> tokenRepository.findByRefreshTokenAndUserId(request.getRefreshToken(), user.getId())
-                        .map(UserToken::getRefreshTokenExpiry)
-                        .filter(expiry -> !expiry.isBefore(LocalDateTime.now()))
-                        .isEmpty())
-                .orElse(true);
+        return tokenRepository.findByRefreshToken(request.getRefreshToken())
+                .map(UserToken::getRefreshTokenExpiry)
+                .filter(expiry -> !expiry.isBefore(LocalDateTime.now()))
+                .isEmpty();
     }
 
-    public void upsertToken(String username, String refreshToken, LocalDateTime refreshTokenExpiry) {
-        userRepository.findByUsername(username).ifPresentOrElse(user -> {
-            UserToken userToken = new UserToken();
-            tokenRepository.findByUserId(user.getId()).ifPresent(ut -> userToken.setId(ut.getId()));
-            userToken.setUserId(user.getId());
-            userToken.setRefreshToken(refreshToken);
-            userToken.setRefreshTokenExpiry(refreshTokenExpiry);
-            tokenRepository.save(userToken);
-        }, () -> {
-            throw new BusinessException(ErrorCode.USER_NOT_EXIST.getCode(), "User Name " + username + " not found");
-        });
+    private void createSession(String username, String sessionId, String refreshToken, LocalDateTime refreshTokenExpiry) {
+        User user = userRepository.findByUsername(username)
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_EXIST.getCode(), "User Name " + username + " not found"));
+
+        HttpServletRequest request = HttpContextUtils.getHttpServletRequest();
+        String ip = IpUtils.getClientIp(request);
+
+        UserToken token = new UserToken();
+        token.setSessionId(sessionId);
+        token.setUserId(user.getId());
+        token.setRefreshToken(refreshToken);
+        token.setRefreshTokenExpiry(refreshTokenExpiry);
+        token.setLoginTime(LocalDateTime.now());
+        token.setIp(ip);
+        token.setAddress(IpUtils.getLocationByIp(ip));
+        token.setUserAgent(StringUtils.left(IpUtils.getUserAgent(request), AppConstants.USER_AGENT_LENGTH_LIMIT));
+        tokenRepository.save(token);
+
+        // 顺手清掉这个账号已过期的会话,否则表只增不减
+        tokenRepository.deleteByUserIdAndRefreshTokenExpiryBefore(user.getId(), token.getLoginTime());
+    }
+
+    private String currentSessionId() {
+        try {
+            Object sessionId = HttpContextUtils.getHttpServletRequest().getAttribute(AppConstants.SESSION_ID_ATTR);
+            return sessionId instanceof String value ? value : null;
+        } catch (IllegalStateException e) {
+            return null;
+        }
     }
 }

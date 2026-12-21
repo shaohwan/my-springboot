@@ -25,10 +25,12 @@ public class JwtTokenProvider {
     @Autowired
     private JwtProperties jwtProperties;
 
-    public String generateToken(String username, Set<String> roles) {
+    public String generateToken(String username, Set<String> roles, String sessionId) {
         return Jwts.builder()
                 .subject(username)
                 .claim("roles", roles)
+                // 会话号带在 token 里,服务端才能区分同账号的不同终端
+                .claim("sid", sessionId)
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + jwtProperties.getExpiration()))
                 .signWith(getSecretKey())
@@ -53,6 +55,13 @@ public class JwtTokenProvider {
 
     public String getUsernameFromToken(String token) {
         return Jwts.parser().verifyWith(getSecretKey()).build().parseSignedClaims(token).getPayload().getSubject();
+    }
+
+    /**
+     * 升级前签发的 token 里没有 sid,取不到就按正常会话处理
+     */
+    public String getSessionId(String token) {
+        return Jwts.parser().verifyWith(getSecretKey()).build().parseSignedClaims(token).getPayload().get("sid", String.class);
     }
 
     public List<GrantedAuthority> getAuthoritiesFromToken(String token) {

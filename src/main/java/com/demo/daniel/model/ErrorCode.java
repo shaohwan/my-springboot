@@ -37,7 +37,9 @@ public enum ErrorCode {
     ORG_NOT_EXIST(1016, "机构不存在"),
     ORG_IN_USE(1017, "机构正被使用"),
 
-    NOTICE_NOT_EXIST(1018, "公告不存在");
+    NOTICE_NOT_EXIST(1018, "公告不存在"),
+
+    USER_NOT_ONLINE(1019, "该会话已不在线");
 
     private final int code;
     private final String message;
