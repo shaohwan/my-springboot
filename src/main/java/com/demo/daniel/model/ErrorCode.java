@@ -39,7 +39,10 @@ public enum ErrorCode {
 
     NOTICE_NOT_EXIST(1018, "公告不存在"),
 
-    USER_NOT_ONLINE(1019, "该会话已不在线");
+    USER_NOT_ONLINE(1019, "该会话已不在线"),
+
+    MAIL_SEND_FAILED(1020, "邮件发送失败"),
+    MAIL_LOG_NOT_EXIST(1021, "邮件记录不存在");
 
     private final int code;
     private final String message;

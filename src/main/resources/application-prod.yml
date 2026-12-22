@@ -28,6 +28,24 @@ spring:
       port: 6379
       database: 2
       # password:
+  mail:
+    host: smtp.163.com
+    port: 465
+    # 465 是隐式 SSL,协议必须写 smtps,不是 587 的 starttls
+    protocol: smtps
+    # 生产环境不要写明文账号与授权码,通过环境变量注入
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    default-encoding: UTF-8
+    properties:
+      mail:
+        smtps:
+          auth: true
+          ssl:
+            enable: true
+          connectiontimeout: 10000
+          timeout: 20000
+          writetimeout: 20000
   quartz:
     job-store-type: jdbc
     jdbc:
@@ -35,6 +53,13 @@ spring:
   config:
     import:
       - classpath:security-config.yml
+
+demo:
+  mail:
+    # 没注入 MAIL_USERNAME / MAIL_PASSWORD 时建议直接关掉,避免发送接口挂到超时
+    enabled: true
+    from-name: 管理系统
+    max-recipients: 20
 
 jwt:
   secret: /YFZnYU4eBc3BCDyHTaEZSD43qBKSrLNssHkTxzgQ5k=

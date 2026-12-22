@@ -28,6 +28,25 @@ spring:
       port: 6379
       database: 2
       # password:
+  mail:
+    host: smtp.163.com
+    port: 465
+    # 465 是隐式 SSL,协议必须写 smtps,不是 587 的 starttls
+    protocol: smtps
+    username: carel_iot@163.com
+    # 163 的 SMTP 授权码,不是邮箱登录密码
+    password: CQAGZMQPTRCTSDZZ
+    default-encoding: UTF-8
+    properties:
+      mail:
+        smtps:
+          auth: true
+          ssl:
+            enable: true
+          # 163 实测单封要 6 秒上下,不给超时会长时间吊住请求线程
+          connectiontimeout: 10000
+          timeout: 20000
+          writetimeout: 20000
   quartz:
     job-store-type: jdbc
     jdbc:
@@ -35,6 +54,14 @@ spring:
   config:
     import:
       - classpath:security-config.yml
+
+demo:
+  mail:
+    # 关掉后发送接口直接拒绝,不再去连 SMTP
+    enabled: true
+    from-name: 管理系统
+    # 单次收件人+抄送上限,防被当群发器
+    max-recipients: 20
 
 jwt:
   secret: /YFZnYU4eBc3BCDyHTaEZSD43qBKSrLNssHkTxzgQ5k=

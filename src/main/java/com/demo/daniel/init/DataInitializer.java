@@ -35,6 +35,7 @@ public class DataInitializer implements CommandLineRunner {
             Map.entry("upload", "上传"),
             Map.entry("download", "下载"),
             Map.entry("all", "查询"),
+            Map.entry("send", "发送"),
             Map.entry("force-logout", "强制下线")
     );
 
@@ -68,6 +69,7 @@ public class DataInitializer implements CommandLineRunner {
                     menu("任务日志", "tool/job/log/index", "UserFilled", "job:log", "search", "view"),
                     menu("文件管理", "tool/attachment/index", "Link", "file", "search", "reset", "upload", "download", "delete"),
                     menu("系统公告", "system/notice/index", "Bell", "notice", "add", "edit", "delete", "search", "reset"),
+                    menu("邮件管理", "system/mail/index", "Promotion", "mail", "send", "search", "reset", "view", "delete"),
                     menu("数据图表", "chart/index", "Sunrise")),
             group("日志管理", "CaretBottom",
                     menu("登录日志", "log/login/index", "ChatRound", "log:login", "search", "reset", "export"),

@@ -63,4 +63,9 @@ public class AppConstants {
      * User-Agent 入库长度上限,浏览器发的串长度不可控,超了 MySQL 会直接拒
      */
     public static final Integer USER_AGENT_LENGTH_LIMIT = 512;
+
+    /**
+     * 收件人/抄送串入库上限,与 sys_mail_log 的列宽保持一致
+     */
+    public static final Integer MAIL_ADDRESS_LENGTH_LIMIT = 1000;
 }
