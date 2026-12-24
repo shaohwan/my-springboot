@@ -109,13 +109,6 @@ public class AuthService {
         return refreshVO;
     }
 
-    public Boolean isTokenExpired(RefreshRequest request) {
-        return tokenRepository.findByRefreshToken(request.getRefreshToken())
-                .map(UserToken::getRefreshTokenExpiry)
-                .filter(expiry -> !expiry.isBefore(LocalDateTime.now()))
-                .isEmpty();
-    }
-
     private void createSession(String username, String sessionId, String refreshToken, LocalDateTime refreshTokenExpiry) {
         User user = userRepository.findByUsername(username)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_EXIST.getCode(), "User Name " + username + " not found"));

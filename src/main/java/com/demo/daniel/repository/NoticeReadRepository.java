@@ -12,7 +12,5 @@ public interface NoticeReadRepository extends JpaRepository<NoticeRead, Long> {
 
     List<NoticeRead> findByUserIdAndNoticeIdIn(Long userId, Collection<Long> noticeIds);
 
-    List<NoticeRead> findByNoticeIdIn(Collection<Long> noticeIds);
-
     void deleteByNoticeIdIn(Collection<Long> noticeIds);
 }
